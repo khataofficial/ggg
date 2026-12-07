@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>My Khata · Login</title>
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="khata-theme.css">
+<style>
+  form { margin: 0; }
+  .user-id {
+    font: 800 30px ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: .06em; text-align: center;
+    color: var(--accent); border: 2px dashed var(--accent);
+    border-radius: 12px; padding: 14px; margin: 6px 0 16px;
+  }
+</style>
+<script>
+  // App ki tarah: phone ki light/dark setting ke hisab se
+  (function () {
+    const mq = matchMedia('(prefers-color-scheme: dark)');
+    const set = () => document.documentElement.setAttribute('data-theme', mq.matches ? 'dark' : 'light');
+    set();
+    mq.addEventListener ? mq.addEventListener('change', set) : mq.addListener(set);
+  })();
+</script>
+</head>
+<body>
+<div class="auth-wrap">
+
+  <div class="tabs">
+    <button class="tab-btn active" id="t-new" type="button">Create account</button>
+    <button class="tab-btn" id="t-log" type="button">Login</button>
+  </div>
+
+  <div class="auth-card">
+
+    <form id="f-new">
+      <h1>📒 My Khata</h1>
+      <div class="auth-sub">Username aapke IP address ke hisab se khud banega (jaise PK 001). Aap sirf password chunein.</div>
+      <div class="field">
+        <label>Password (min 6 characters)</label>
+        <input type="password" id="n1" autocomplete="new-password" required>
+      </div>
+      <div class="field">
+        <label>Confirm password</label>
+        <input type="password" id="n2" autocomplete="new-password" required>
+      </div>
+      <button class="auth-btn" type="submit">Create account</button>
+    </form>
+
+    <div id="done" hidden>
+      <h1>✅ Account ready</h1>
+      <div class="auth-sub">Aap ka username yeh hai. Login ke liye username aur password dono chahiye, isay note kar lein.</div>
+      <div class="user-id" id="uname"></div>
+      <button class="auth-btn" id="go" type="button">App kholein</button>
+    </div>
+
+    <form id="f-log" hidden>
+      <h1>🔑 Login</h1>
+      <div class="auth-sub">Username aur password dalein.</div>
+      <div class="field">
+        <label>Username</label>
+        <input type="text" id="lu" placeholder="PK 001" autocapitalize="characters" autocomplete="username" required>
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <input type="password" id="lp" autocomplete="current-password" required>
+      </div>
+      <button class="auth-btn" type="submit">Login</button>
+    </form>
+
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+function toast(msg) {
+  document.querySelector('.toast')?.remove();
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2400);
+}
+
+function showTab(isNew) {
+  $('f-new').hidden = !isNew;
+  $('f-log').hidden = isNew;
+  $('done').hidden = true;
+  $('t-new').classList.toggle('active', isNew);
+  $('t-log').classList.toggle('active', !isNew);
+}
+$('t-new').onclick = () => showTab(true);
+$('t-log').onclick = () => showTab(false);
+if (localStorage.getItem('kh_user')) showTab(false);   // account pehle se hai to Login tab
+
+async function post(url, body) {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Kuch galat ho gaya.');
+  return d;
+}
+
+function saveSession(d) {
+  localStorage.setItem('kh_token', d.token);
+  localStorage.setItem('kh_user', d.username);
+}
+
+$('f-new').onsubmit = async e => {
+  e.preventDefault();
+  if ($('n1').value !== $('n2').value) return toast('Dono passwords match nahi karte');
+  try {
+    const d = await post('api/register', { password: $('n1').value });
+    saveSession(d);
+    $('uname').textContent = d.username;
+    $('f-new').hidden = true;
+    $('done').hidden = false;
+  } catch (x) {
+    toast(x.message);
+  }
+};
+
+$('go').onclick = () => { location.href = 'index.html'; };
+
+$('f-log').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    saveSession(await post('api/login', { username: $('lu').value, password: $('lp').value }));
+    location.href = 'index.html';
+  } catch (x) {
+    toast(x.message);
+  }
+};
+</script>
+</body>
+</html>

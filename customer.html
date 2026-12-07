@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Shop · Products & Stores</title>
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="khata-theme.css">
+<script>
+  // App ki tarah: phone ki light/dark setting ke hisab se
+  (function () {
+    const mq = matchMedia('(prefers-color-scheme: dark)');
+    const set = () => document.documentElement.setAttribute('data-theme', mq.matches ? 'dark' : 'light');
+    set();
+    mq.addEventListener ? mq.addEventListener('change', set) : mq.addListener(set);
+  })();
+</script>
+</head>
+<body>
+<div class="app">
+
+  <a class="back-btn" href="index.html" style="display:inline-block;text-decoration:none">← My Khata</a>
+
+  <header class="top">
+    <div class="top-l">
+      <div>
+        <h1 id="shop">Shop</h1>
+        <div class="sub">Products &amp; stores</div>
+      </div>
+    </div>
+  </header>
+
+  <div class="section-title">Products</div>
+  <div class="grand-totals">
+    <div class="gt-card"><div class="label">Total products</div><div class="value" id="t-prod">0</div></div>
+    <div class="gt-card green"><div class="label">Total stock</div><div class="value" id="t-stock">0</div></div>
+    <div class="gt-card red"><div class="label">Total price</div><div class="value" id="t-price">Rs 0</div></div>
+  </div>
+  <div class="search-wrap">
+    <input type="text" id="q" placeholder="Search product…" autocomplete="off">
+    <span class="search-icon">🔍</span>
+  </div>
+  <div id="plist" class="cards-grid"></div>
+
+  <div class="section-title">Stores</div>
+  <div class="grand-totals">
+    <div class="gt-card blue"><div class="label">Total stores</div><div class="value" id="t-stores">0</div></div>
+  </div>
+  <div id="where" style="font-size:12px;color:var(--ink-soft);margin:-4px 2px 10px"></div>
+  <div id="slist" class="ledger-list"></div>
+
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const R = n => 'Rs ' + Math.round(n).toLocaleString('en-US');
+const RESTOCK = 5;                       // app ki R5pr setting ke barabar
+const shopUser = new URLSearchParams(location.search).get('u');
+let products = [];
+
+function showEmpty(msg) {
+  $('plist').innerHTML = '<div class="empty-state" style="grid-column:1/-1"><div class="big">📦</div><div>' + esc(msg) + '</div></div>';
+}
+
+function drawProducts() {
+  if (!shopUser) return;
+  const q = $('q').value.trim().toLowerCase();
+  const list = products.filter(p => p.name.toLowerCase().includes(q));
+  if (!list.length) {
+    $('plist').innerHTML = '<div class="no-results" style="grid-column:1/-1">' +
+      (products.length ? 'No product found.' : 'Is shop ne abhi koi product list nahi kiya.') + '</div>';
+    return;
+  }
+  $('plist').innerHTML = list.map(p => {
+    const low = p.qty <= RESTOCK;
+    return '<div class="stock-card' + (low ? ' restock' : '') + '">' +
+      '<div class="stock-name">' + esc(p.name) + '</div>' +
+      '<div class="stock-meta">Stock: ' + p.qty + ' · Rate: ' + R(p.price) + '</div>' +
+      '<span class="stock-badge ' + (low ? 'restock' : 'ok') + '">' + (low ? 'Restock Needed' : 'In Stock') + '</span>' +
+      '<div class="stock-meta" style="margin:8px 0 0">Value: <b>' + R(p.qty * p.price) + '</b></div>' +
+      '</div>';
+  }).join('');
+}
+
+async function loadShop() {
+  if (!shopUser) return showEmpty('Shop ka link adhoora hai (?u=USERNAME chahiye).');
+  try {
+    const r = await fetch('api/shop/' + encodeURIComponent(shopUser));
+    if (!r.ok) throw new Error('not found');
+    const d = await r.json();
+    products = d.products;
+    $('shop').textContent = d.shopName;
+    document.title = d.shopName + ' · Products & Stores';
+    $('t-prod').textContent = products.length;
+    $('t-stock').textContent = products.reduce((a, p) => a + p.qty, 0).toLocaleString('en-US');
+    $('t-price').textContent = R(products.reduce((a, p) => a + p.qty * p.price, 0));
+    drawProducts();
+  } catch (e) {
+    showEmpty('Is username ka shop nahi mila.');
+  }
+}
+
+async function loadStores() {
+  try {
+    const d = await (await fetch('api/stores')).json();
+    $('t-stores').textContent = d.total;
+    const place = [d.you.city, d.you.country].filter(Boolean).join(', ');
+    $('where').textContent = place ? 'Aap ki location (IP se): ' + place : '';
+    $('slist').innerHTML = d.stores.length ? d.stores.map((s, i) => {
+      const near = i === 0 && s.distanceKm != null;      // list pehle se IP-distance ke hisab se sorted hai
+      const where = [s.city, s.country].filter(Boolean).join(', ') || 'Location unknown';
+      return '<a class="ledger-line" href="customer.html?u=' + encodeURIComponent(s.username) + '"' +
+        ' style="text-decoration:none;color:inherit' + (near ? ';border-left:4px solid var(--ledger-red)' : '') + '">' +
+        '<div class="l-desc"><div class="l-name">' + esc(s.shopName) +
+        (near ? ' <span class="stock-badge ok">Sab se kareeb</span>' : '') + '</div>' +
+        '<div class="l-meta">' + esc(s.username) + ' · ' + esc(where) + ' · ' + s.products + ' products</div></div>' +
+        '<div class="l-amt">' + (s.distanceKm != null ? s.distanceKm + ' km' : '—') + '</div>' +
+        '</a>';
+    }).join('') : '<div class="no-results">Abhi koi store register nahi hua.</div>';
+  } catch (e) {
+    $('slist').innerHTML = '<div class="no-results">Stores load nahi ho sake.</div>';
+  }
+}
+
+$('q').addEventListener('input', drawProducts);
+loadShop();
+loadStores();
+</script>
+</body>
+</html>
